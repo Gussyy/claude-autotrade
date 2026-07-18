@@ -26,9 +26,9 @@ from autotrade import config as _cfg
 _ACTION_PRIORITY = {"SELL": 0, "TRIM": 1, "HOLD": 2, "WATCH": 3, "BUY": 4, "ADD": 5, "REJECT": 6}
 
 
-def _review_holding(ticker: str) -> dict:
+def _review_holding(ticker: str, horizon: str | None = None) -> dict:
     try:
-        res = run_debate(ticker)
+        res = run_debate(ticker, horizon=horizon)
         return {
             "ticker": ticker,
             "action": res.action,

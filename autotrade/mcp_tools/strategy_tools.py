@@ -22,10 +22,16 @@ def hidden_gems_screener(markets: list[str] | None = None, top_n: int = 10) -> d
     }
 
 
-def analyse_ticker(ticker: str, as_of: str | None = None, auto_alert: bool = True) -> dict:
-    """Run the full 4-specialist debate and optionally fire an alert if actionable."""
+def analyse_ticker(ticker: str, as_of: str | None = None, auto_alert: bool = True,
+                   horizon: str | None = None) -> dict:
+    """Run the full 4-specialist debate and optionally fire an alert if actionable.
+
+    horizon: "short" (~5-15 trading days swing), "medium" (~20-60d, default),
+    or "long" (~60-250d position). Adjusts specialist weighting, timeframes,
+    lookback and the PM's stop/target/holding-window guidance.
+    """
     from autotrade.agents.debate import dispatch_alert
-    result = _run_debate(ticker, as_of=as_of)
+    result = _run_debate(ticker, as_of=as_of, horizon=horizon)
     alert = None
     if auto_alert:
         alert = dispatch_alert(result)

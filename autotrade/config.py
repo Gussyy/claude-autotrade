@@ -59,6 +59,51 @@ MARKET_SUFFIX = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Time-horizon modes. Historical replay showed NO intraday edge (Sortino 0.24
+# at daily cadence) — "short" is a days-to-weeks swing mode, never day-trading.
+# Modes differ in specialist weighting, TradingView timeframes, lookback and
+# holding window; bar size stays daily+ in every mode. A 4h confirmation
+# interval is deliberately excluded until a replay validates it.
+# ---------------------------------------------------------------------------
+
+DEFAULT_HORIZON = "medium"
+
+HORIZONS = {
+    "short": {
+        "tv_intervals": ("1d", "1W"),
+        "lookback_days": 250,
+        "holding_days": 10,
+        # RiskManager multiplier stays 1.0 in every mode — veto power is never diluted.
+        "weight_multipliers": {"Technical": 1.3, "Fundamental": 0.7, "Sentiment": 0.9, "RiskManager": 1.0},
+        "label": "SHORT swing (~5-15 trading days): technicals lead, fundamentals act as a filter only",
+    },
+    "medium": {
+        "tv_intervals": ("1d", "1W"),
+        "lookback_days": 400,
+        "holding_days": 30,
+        "weight_multipliers": {"Technical": 1.0, "Fundamental": 1.0, "Sentiment": 1.0, "RiskManager": 1.0},
+        "label": "MEDIUM swing (~20-60 trading days): balanced technical + fundamental weighting",
+    },
+    "long": {
+        "tv_intervals": ("1w", "1M"),
+        "lookback_days": 750,
+        "holding_days": 120,
+        "weight_multipliers": {"Technical": 0.7, "Fundamental": 1.4, "Sentiment": 0.6, "RiskManager": 1.0},
+        "label": "LONG position (~60-250 trading days): fundamentals dominate; weekly/monthly structure for timing",
+    },
+}
+
+
+def normalise_horizon(value: str | None) -> str:
+    if not value:
+        return DEFAULT_HORIZON
+    v = str(value).strip().lower()
+    if v not in HORIZONS:
+        raise ValueError(f"Unknown horizon {value!r}; expected one of {sorted(HORIZONS)}")
+    return v
+
+
 def market_of(ticker: str) -> str:
     t = ticker.upper()
     for suf, mkt in MARKET_SUFFIX.items():

@@ -11,7 +11,6 @@ also callable from scripts, tests, and the replay engine.
 
 from fastmcp import FastMCP
 
-from autotrade.llm.client import smoke_test
 from autotrade.mcp_tools import (
     alert_tools,
     analysis_tools,
@@ -29,14 +28,9 @@ mcp = FastMCP("autotrade")
 
 @mcp.tool()
 def ping() -> dict:
-    """Confirm server is alive and DeepSeek is reachable."""
-    r = smoke_test()
-    return {
-        "ok": True,
-        "model": r.model,
-        "deepseek_response": r.content[:100],
-        "tokens": {"prompt": r.prompt_tokens, "completion": r.completion_tokens},
-    }
+    """Confirm the server is alive. LLM-free — the plugin makes no external
+    model calls; Claude Code runs the analysis via subagents."""
+    return {"ok": True, "server": "autotrade", "llm_free": True}
 
 
 # ---------- Data ----------
@@ -151,7 +145,8 @@ def portfolio_heat() -> dict:
 
 
 @mcp.tool()
-def portfolio_review(include_screener: bool = True, screener_top_n: int = 5) -> dict:
+def portfolio_review(include_screener: bool = True, screener_top_n: int = 5,
+                     horizon: str | None = None) -> dict:
     """Full portfolio review + prioritized action plan.
 
     Runs the debate on every held position in parallel, checks portfolio-wide
@@ -159,10 +154,12 @@ def portfolio_review(include_screener: bool = True, screener_top_n: int = 5) -> 
     returns a sorted action list (SELL first, then TRIM, HOLD, BUY, ADD) plus
     new BUY candidates and sizing guidance.
 
+    horizon: "short" / "medium" (default) / "long" — see analyse_ticker.
     This is the "what should I do with my money right now" MCP tool.
     """
     from autotrade.mcp_tools.portfolio_review import portfolio_review as _pr
-    return _pr(include_screener=include_screener, screener_top_n=screener_top_n)
+    return _pr(include_screener=include_screener, screener_top_n=screener_top_n,
+               horizon=horizon)
 
 
 @mcp.tool()
@@ -189,13 +186,38 @@ def position_size(
 
 @mcp.tool()
 def hidden_gems_screener(markets: list[str] | None = None, top_n: int = 10) -> dict:
+    # No horizon param: a forensic/value screen is inherently medium/long.
     return strategy_tools.hidden_gems_screener(markets=markets, top_n=top_n)
 
 
 @mcp.tool()
-def analyse_ticker(ticker: str, as_of: str | None = None) -> dict:
-    """Full multi-agent debate (Fundamental / Technical / Sentiment / Risk + PM)."""
-    return strategy_tools.analyse_ticker(ticker, as_of)
+def gather_evidence(ticker: str, horizon: str | None = None,
+                    as_of: str | None = None) -> dict:
+    """Deterministic evidence bundle for a ticker — NO external LLM key needed.
+
+    Returns every tool payload (price, fundamentals, technicals, news, insider,
+    forensic hard-gate, relative-strength, TradingView multi-timeframe, world
+    context, horizon) plus market regime. This is the Claude-native path: the
+    host reasons over this bundle as the 4 specialists + PM itself, following
+    the autotrade / fundamental-analysis / technical-analysis skills.
+
+    horizon: "short" (~5-15 trading days swing), "medium" (~20-60d, default),
+    or "long" (~60-250d).
+    """
+    from autotrade.agents.debate import gather_evidence as _gather
+    return _gather(ticker, as_of=as_of, horizon=horizon)
+
+
+@mcp.tool()
+def analyse_ticker(ticker: str, as_of: str | None = None,
+                   horizon: str | None = None) -> dict:
+    """Optional server-side debate engine (needs DEEPSEEK_KEY).
+
+    Runs the full 4-specialist debate + PM automatically via an external LLM.
+    If you have no external-model key, use `gather_evidence` instead and let
+    Claude Code run the debate. horizon: "short" / "medium" (default) / "long".
+    """
+    return strategy_tools.analyse_ticker(ticker, as_of, horizon=horizon)
 
 
 # ---------- Alerts ----------

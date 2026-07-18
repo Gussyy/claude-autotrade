@@ -25,12 +25,12 @@ from pathlib import Path
 
 import yaml
 
-from autotrade.agents.base import SpecialistVerdict
-from autotrade.agents.fundamental import FundamentalAnalyst
-from autotrade.agents.portfolio_manager import PortfolioManager
-from autotrade.agents.risk_manager import RiskManager
-from autotrade.agents.sentiment import SentimentAnalyst
-from autotrade.agents.technical import TechnicalAnalyst
+# Persona classes (and their LLM client) are imported LAZILY inside the
+# functions that run the automated debate — so `import autotrade.agents.debate`
+# (and therefore gather_evidence + the whole MCP server) needs NO external LLM
+# key. The plugin path is LLM-free; only the opt-in run_debate engine touches
+# these. SpecialistVerdict is used only in type hints (`from __future__` makes
+# them lazy strings), so it does not need a runtime import here.
 from autotrade.analysis.forensic import (
     altman_z,
     beneish_m,
@@ -38,7 +38,13 @@ from autotrade.analysis.forensic import (
     piotroski_f,
 )
 from autotrade.analysis.regime import classify as classify_regime
-from autotrade.config import CONFIG_DIR, DEEPSEEK_MODEL_CHAT, DEEPSEEK_MODEL_REASONER
+from autotrade.config import (
+    CONFIG_DIR,
+    DEEPSEEK_MODEL_CHAT,
+    DEEPSEEK_MODEL_REASONER,
+    HORIZONS,
+    normalise_horizon,
+)
 from autotrade.data.news_sanitiser import sanitise
 from autotrade.data.universal import fetch_snapshot
 from autotrade.portfolio.db import connect
@@ -89,14 +95,17 @@ class DebateResult:
     weights_version: str = "v0_default"
     rejected: bool = False
     reject_reasons: list[str] = field(default_factory=list)
+    horizon: str = "medium"
+    holding_period_days: int | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
 
 
-def _build_tool_bundle(ticker: str, as_of: str | None) -> tuple[dict, object, dict]:
-    """Fetch a single Snapshot (400-day lookback) and derive all tool payloads
-    from it in-memory.
+def _build_tool_bundle(ticker: str, as_of: str | None,
+                       hcfg: dict | None = None) -> tuple[dict, object, dict]:
+    """Fetch a single Snapshot (lookback per horizon; 400d default) and derive
+    all tool payloads from it in-memory.
 
     Previously this called 6 MCP-tool wrappers, each of which did its own
     fetch_snapshot — 6-9 network round-trips per decision. A replay of 130
@@ -111,7 +120,9 @@ def _build_tool_bundle(ticker: str, as_of: str | None) -> tuple[dict, object, di
     from autotrade.analysis.technical import compute as tech_compute
     from autotrade.data.news_sanitiser import sanitise
 
-    snap = fetch_snapshot(ticker, as_of=as_of, lookback_days=400)
+    if hcfg is None:
+        hcfg = HORIZONS["medium"]
+    snap = fetch_snapshot(ticker, as_of=as_of, lookback_days=hcfg["lookback_days"])
 
     # --- tc_price: slice last 60 bars ---
     price_rows = []
@@ -227,18 +238,21 @@ def _build_tool_bundle(ticker: str, as_of: str | None) -> tuple[dict, object, di
     # flag true confluence when TV agrees with local indicators. Degrades to
     # ok=False cleanly when TV rejects the symbol. ---
     from autotrade.data.providers import tradingview_p
-    tc_tradingview = tradingview_p.summary(ticker, interval="1d")
-    # Multi-timeframe enrichment: add the weekly recommendation + a daily/weekly
-    # alignment verdict. daily+weekly agreement is the horizon where this system
-    # has measured edge, so the Technical Analyst should weight aligned setups
-    # higher. Backward-compatible extra keys; any failure is swallowed so a TV
-    # weekly miss never breaks a debate.
+    _tv_primary, _tv_higher_iv = hcfg["tv_intervals"]
+    tc_tradingview = tradingview_p.summary(ticker, interval=_tv_primary)
+    # Multi-timeframe enrichment: add the higher-timeframe recommendation + an
+    # alignment verdict (intervals come from the horizon mode; e.g. daily+weekly
+    # for short/medium, weekly+monthly for long). Aligned timeframes are where
+    # this system has measured edge, so the Technical Analyst should weight
+    # aligned setups higher. Any failure is swallowed so a TV higher-timeframe
+    # miss never breaks a debate.
     try:
-        _tv_weekly = tradingview_p.summary(ticker, interval="1W")
-        _weekly_rec = _tv_weekly.get("recommendation") if _tv_weekly.get("ok") else None
-        tc_tradingview["weekly_recommendation"] = _weekly_rec
+        _tv_higher = tradingview_p.summary(ticker, interval=_tv_higher_iv)
+        _higher_rec = _tv_higher.get("recommendation") if _tv_higher.get("ok") else None
+        tc_tradingview["intervals"] = [_tv_primary, _tv_higher_iv]
+        tc_tradingview["higher_tf_recommendation"] = _higher_rec
         tc_tradingview["multi_timeframe"] = tradingview_p.blend_recommendations(
-            [tc_tradingview.get("recommendation"), _weekly_rec]
+            [tc_tradingview.get("recommendation"), _higher_rec]
         )
     except Exception:
         pass
@@ -262,6 +276,12 @@ def _build_tool_bundle(ticker: str, as_of: str | None) -> tuple[dict, object, di
         "tc_relative_strength": tc_relative,
         "tc_tradingview": tc_tradingview,
         "tc_world_context": tc_world,
+        "tc_horizon": {
+            "ok": True,
+            "horizon": hcfg.get("name", "medium"),
+            "holding_days": hcfg["holding_days"],
+            "label": hcfg["label"],
+        },
     }
     return bundle, snap, tc_forensic
 
@@ -312,7 +332,11 @@ def _relative_strength(ticker: str, snap, as_of: str | None) -> dict:
     }
 
 
-def _specialists_parallel(ticker: str, bundle: dict, extras: dict) -> list[SpecialistVerdict]:
+def _specialists_parallel(ticker: str, bundle: dict, extras: dict) -> list:
+    from autotrade.agents.fundamental import FundamentalAnalyst
+    from autotrade.agents.risk_manager import RiskManager
+    from autotrade.agents.sentiment import SentimentAnalyst
+    from autotrade.agents.technical import TechnicalAnalyst
     roles = [
         (FundamentalAnalyst, {}),
         (TechnicalAnalyst, {"regime": extras.get("regime")}),
@@ -322,7 +346,7 @@ def _specialists_parallel(ticker: str, bundle: dict, extras: dict) -> list[Speci
             "regime": extras.get("regime"),
         }),
     ]
-    verdicts: list[SpecialistVerdict] = []
+    verdicts: list = []
 
     def call_one(pair):
         PersonaCls, role_extras = pair
@@ -382,15 +406,54 @@ def _weighted(verdicts: list[SpecialistVerdict], weights: dict) -> float:
 
 def _reasoner_check(ticker: str, bundle: dict) -> tuple[float, dict]:
     """Call deepseek-reasoner as a tie-breaker. Returns (signal, raw_response_dict)."""
+    from autotrade.agents.portfolio_manager import PortfolioManager
     pm = PortfolioManager(ticker=ticker, tool_bundle=bundle, model=DEEPSEEK_MODEL_REASONER,
                           temperature=0.0)
     v = pm.run()
     return v.signal, v.to_dict()
 
 
-def run_debate(ticker: str, *, as_of: str | None = None) -> DebateResult:
+def gather_evidence(ticker: str, *, as_of: str | None = None,
+                    horizon: str | None = None) -> dict:
+    """Deterministic evidence bundle — NO external LLM call.
+
+    This is the Claude-native path: the MCP host (Claude Code) calls this to get
+    every tool payload (price / fundamentals / technicals / news / insider /
+    forensic hard-gate / relative-strength / TradingView multi-timeframe /
+    world-context / horizon) plus the market regime, then runs the specialist
+    debate + verdict ITSELF using the bundled skills. No DeepSeek/OpenAI key
+    required. (The server-side `run_debate` remains as an optional automated
+    engine for hosts that have those keys configured.)
+    """
+    h = normalise_horizon(horizon)
+    hcfg = {**HORIZONS[h], "name": h}
+    bundle, snap, forensic = _build_tool_bundle(ticker, as_of, hcfg)
+    idx = _INDEX_BY_MARKET.get(snap.market, "^GSPC")
+    try:
+        idx_snap = fetch_snapshot(idx, as_of=as_of, lookback_days=500)
+        regime = classify_regime(idx_snap.ohlcv).to_dict()
+    except Exception as e:
+        regime = {"ok": False, "error": str(e)}
+    bundle["tc_regime"] = {"ok": True, **regime}
+    return {
+        "ok": True,
+        "ticker": ticker,
+        "market": snap.market,
+        "as_of": snap.as_of.isoformat(),
+        "horizon": h,
+        "regime": regime,
+        "hard_gate": forensic["verdict"],
+        "hard_gate_reasons": forensic.get("reasons", []),
+        "evidence": bundle,
+    }
+
+
+def run_debate(ticker: str, *, as_of: str | None = None,
+               horizon: str | None = None) -> DebateResult:
     decision_id = "dec_" + uuid.uuid4().hex[:12]
-    bundle, snap, forensic = _build_tool_bundle(ticker, as_of)
+    h = normalise_horizon(horizon)
+    hcfg = {**HORIZONS[h], "name": h}
+    bundle, snap, forensic = _build_tool_bundle(ticker, as_of, hcfg)
     market = snap.market
 
     # Regime (from market index)
@@ -407,6 +470,7 @@ def run_debate(ticker: str, *, as_of: str | None = None) -> DebateResult:
             regime=regime, hard_gate=forensic,
             action="REJECT", conviction=0.0,
             rejected=True, reject_reasons=forensic.get("reasons", []),
+            horizon=h,
         )
 
     # Cost optimization: score sentiment ONLY if forensic passed.
@@ -442,7 +506,10 @@ def run_debate(ticker: str, *, as_of: str | None = None) -> DebateResult:
     verdicts = _specialists_parallel(ticker, bundle, extras)
 
     conf = _confluence(verdicts)
-    weights = load_weights()
+    # Horizon multipliers apply ON TOP of the tuned weights, so tune_weights/
+    # commit_weights output still carries through underneath every mode.
+    weights = {k: v * hcfg["weight_multipliers"].get(k, 1.0)
+               for k, v in load_weights().items()}
     weighted_signal = _weighted(verdicts, weights)
 
     # Conviction: weights-aware confidence (not a naive mean that gets tanked
@@ -482,6 +549,7 @@ def run_debate(ticker: str, *, as_of: str | None = None) -> DebateResult:
             ensemble = {"error": str(e)}
 
     # PM synthesises final decision
+    from autotrade.agents.portfolio_manager import PortfolioManager
     pm_bundle = dict(bundle)
     pm_bundle["tc_specialists"] = [v.to_dict() for v in verdicts]
     pm_bundle["tc_confluence"] = conf
@@ -516,6 +584,8 @@ def run_debate(ticker: str, *, as_of: str | None = None) -> DebateResult:
         action=action,
         conviction=round(conviction, 3),
         weights_version="v0_default",
+        horizon=h,
+        holding_period_days=pm.raw.get("holding_period_days") or hcfg["holding_days"],
     )
     # Attach the relative-strength fields directly for post-hoc analysis —
     # without this the analyzer can't evaluate whether the flag predicts well.
@@ -531,12 +601,13 @@ def _persist_decision(result: DebateResult) -> None:
     with connect() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO decisions(id, ticker, market, as_of, action, "
-            " conviction, regime, weights_version, payload_json) "
-            " VALUES(?,?,?,?,?,?,?,?,?)",
+            " conviction, regime, weights_version, horizon, payload_json) "
+            " VALUES(?,?,?,?,?,?,?,?,?,?)",
             (
                 result.decision_id, result.ticker, result.market, result.as_of,
                 result.action, result.conviction, result.regime.get("regime"),
-                result.weights_version, json.dumps(result.to_dict(), default=str),
+                result.weights_version, result.horizon,
+                json.dumps(result.to_dict(), default=str),
             ),
         )
 

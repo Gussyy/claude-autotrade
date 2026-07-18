@@ -92,6 +92,7 @@ _SCHEMA_STATEMENTS = [
         conviction      REAL NOT NULL,
         regime          TEXT,
         weights_version TEXT,
+        horizon         TEXT,
         payload_json    TEXT NOT NULL,
         created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -179,6 +180,12 @@ def _ensure_db() -> None:
         conn.execute("PRAGMA journal_mode = WAL;")
         for stmt in _SCHEMA_STATEMENTS:
             conn.execute(stmt)
+        # Migration for DBs created before the horizon column existed
+        # (ADD COLUMN is not idempotent, hence the guard).
+        try:
+            conn.execute("ALTER TABLE decisions ADD COLUMN horizon TEXT;")
+        except sqlite3.OperationalError:
+            pass
         conn.commit()
 
 
