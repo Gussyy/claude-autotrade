@@ -20,6 +20,7 @@ US:
   - SPB        # Spectrum Brands
 
 TH:
+  # SET50 / SET100 liquid names — banks often fail the Piotroski hard-gate.
   - PTT.BK
   - SCC.BK     # Siam Cement
   - CPALL.BK
@@ -32,6 +33,49 @@ TH:
   - MINT.BK    # Minor International
   - KBANK.BK
   - SCB.BK
+  - GULF.BK    # Gulf Energy
+  - DELTA.BK   # Delta Electronics
+  - BH.BK      # Bumrungrad Hospital
+  - CPN.BK     # Central Pattana
+  - CRC.BK     # Central Retail
+  - GPSC.BK    # Global Power Synergy
+  - BGRIM.BK   # B.Grimm Power
+  - IVL.BK     # Indorama Ventures
+  - PTTEP.BK   # PTT Exploration & Production
+  - PTTGC.BK   # PTT Global Chemical
+  - BANPU.BK
+  - BEM.BK     # Bangkok Expressway & Metro
+  - BTS.BK     # BTS Group
+  - CENTEL.BK  # Central Plaza Hotel
+  - HMPRO.BK   # Home Product Center
+  - KTB.BK     # Krung Thai Bank
+  - LH.BK      # Land & Houses
+  - OR.BK      # PTT Oil & Retail
+  - OSP.BK     # Osotspa
+  - RATCH.BK   # Ratch Group
+  - SAWAD.BK   # Srisawad
+  - MTC.BK     # Muangthai Capital
+  - TISCO.BK
+  - TTB.BK     # TMBThanachart Bank
+  - WHA.BK     # WHA Corp
+  - AMATA.BK   # Amata Corp
+  - KCE.BK     # KCE Electronics
+  - HANA.BK    # Hana Microelectronics
+
+JP:
+  # Liquid TSE large-caps (Nikkei 225 heavyweights)
+  - 7203.T     # Toyota
+  - 6758.T     # Sony
+  - 9984.T     # SoftBank Group
+  - 8306.T     # Mitsubishi UFJ
+  - 6501.T     # Hitachi
+  - 9983.T     # Fast Retailing
+  - 4063.T     # Shin-Etsu Chemical
+  - 6981.T     # Murata
+  - 8035.T     # Tokyo Electron
+  - 6954.T     # Fanuc
+  - 4568.T     # Daiichi Sankyo
+  - 8058.T     # Mitsubishi Corp
 
 HK:
   - 0700.HK    # Tencent

@@ -55,6 +55,7 @@ _INDEX_BY_MARKET = {
     "TH": "^SET.BK",
     "HK": "^HSI",
     "CN": "000300.SS",
+    "JP": "^N225",
 }
 
 _DEFAULT_WEIGHTS = {
@@ -120,9 +121,25 @@ def _build_tool_bundle(ticker: str, as_of: str | None,
     from autotrade.analysis.technical import compute as tech_compute
     from autotrade.data.news_sanitiser import sanitise
 
+    from autotrade.config import is_thai_dr, dr_underlying
+
     if hcfg is None:
         hcfg = HORIZONS["medium"]
     snap = fetch_snapshot(ticker, as_of=as_of, lookback_days=hcfg["lookback_days"])
+
+    # Thai DR: price/technicals stay on the DR (traded in THB), but a DR has no
+    # financials of its own — pull fundamentals/news/insider (and therefore the
+    # forensic hard-gate) from the UNDERLYING so the DR does not false-REJECT.
+    dr_info = dr_underlying(ticker) if is_thai_dr(ticker) else None
+    if dr_info:
+        try:
+            u = fetch_snapshot(dr_info["underlying"], as_of=as_of,
+                               lookback_days=hcfg["lookback_days"])
+            snap.fundamentals = u.fundamentals
+            snap.news = u.news
+            snap.insider = u.insider
+        except Exception:
+            dr_info = {**dr_info, "underlying_fetch_error": True}
 
     # --- tc_price: slice last 60 bars ---
     price_rows = []
@@ -229,6 +246,9 @@ def _build_tool_bundle(ticker: str, as_of: str | None,
         "beneish": bm.to_dict(),
         "altman": az.to_dict(),
     }
+    if dr_info:
+        # Forensic ran on the underlying, not the DR wrapper — label it so.
+        tc_forensic["via_underlying"] = dr_info["underlying"]
 
     # --- tc_relative_strength: ticker return vs market index return ---
     tc_relative = _relative_strength(ticker, snap, as_of)
@@ -283,6 +303,16 @@ def _build_tool_bundle(ticker: str, as_of: str | None,
             "label": hcfg["label"],
         },
     }
+    if dr_info:
+        bundle["tc_dr"] = {
+            "ok": True,
+            "is_dr": True,
+            "underlying": dr_info["underlying"],
+            "underlying_currency": dr_info.get("underlying_currency"),
+            "note": ("Thai DR: price/technicals are the DR (THB); fundamentals + "
+                     "forensic are the underlying. Carries FX (vs THB) and "
+                     "premium/discount-to-NAV tracking risk on top of the underlying."),
+        }
     return bundle, snap, tc_forensic
 
 

@@ -42,6 +42,7 @@ MARKET_HOURS = {
     "TH": {"tz": "Asia/Bangkok",     "sessions": [(10, 0, 12, 30), (14, 30, 16, 30)]},
     "HK": {"tz": "Asia/Hong_Kong",   "sessions": [(9, 30, 12, 0), (13, 0, 16, 0)]},
     "CN": {"tz": "Asia/Shanghai",    "sessions": [(9, 30, 11, 30), (13, 0, 15, 0)]},
+    "JP": {"tz": "Asia/Tokyo",       "sessions": [(9, 0, 11, 30), (12, 30, 15, 30)]},
 }
 
 SLIPPAGE_BPS = {
@@ -49,6 +50,7 @@ SLIPPAGE_BPS = {
     ("TH", "large"): 15, ("TH", "mid"): 40,  ("TH", "small"): 150,
     ("HK", "large"): 8,  ("HK", "mid"): 20,  ("HK", "small"): 60,
     ("CN", "large"): 10, ("CN", "mid"): 25,  ("CN", "small"): 60,
+    ("JP", "large"): 8,  ("JP", "mid"): 20,  ("JP", "small"): 60,
 }
 
 MARKET_SUFFIX = {
@@ -56,6 +58,7 @@ MARKET_SUFFIX = {
     ".HK": "HK",
     ".SS": "CN",
     ".SZ": "CN",
+    ".T": "JP",
 }
 
 
@@ -110,6 +113,37 @@ def market_of(ticker: str) -> str:
         if t.endswith(suf):
             return mkt
     return "US"
+
+
+# ---------------------------------------------------------------------------
+# Thai Depositary Receipts (DR / DRx) — SET-listed wrappers around a foreign
+# underlying. A DR has NO financial statements of its own, so the forensic
+# hard-gate must run on the UNDERLYING, not the DR (else it false-REJECTs).
+# Map lives in config/thai_dr_map.yaml: DR ticker -> {underlying, underlying_currency}.
+# ---------------------------------------------------------------------------
+_DR_MAP_CACHE: dict | None = None
+
+
+def _thai_dr_map() -> dict:
+    global _DR_MAP_CACHE
+    if _DR_MAP_CACHE is None:
+        import yaml
+        p = CONFIG_DIR / "thai_dr_map.yaml"
+        try:
+            data = yaml.safe_load(p.read_text(encoding="utf-8")) if p.exists() else {}
+            _DR_MAP_CACHE = {str(k).upper(): v for k, v in (data or {}).items()}
+        except Exception:
+            _DR_MAP_CACHE = {}
+    return _DR_MAP_CACHE
+
+
+def is_thai_dr(ticker: str) -> bool:
+    return ticker.upper() in _thai_dr_map()
+
+
+def dr_underlying(ticker: str) -> dict | None:
+    """{'underlying': 'QQQ', 'underlying_currency': 'USD'} for a mapped DR, else None."""
+    return _thai_dr_map().get(ticker.upper())
 
 
 def size_tier(market_cap_usd: float | None) -> str:

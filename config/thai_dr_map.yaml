@@ -1,0 +1,23 @@
+# Thai Depositary Receipts (DR / DRx) listed on SET -> their foreign underlying.
+# A DR has no financials of its own; analysis pulls fundamentals + the forensic
+# hard-gate from the underlying (in underlying_currency), while price/technicals
+# stay on the DR itself (what you actually trade, in THB). Add rows as needed;
+# ticker keys are the SET symbol WITH the .BK suffix.
+#
+# NOTE: verify each mapping against the issuer's DR factsheet before trusting it
+# — DR symbols and their underlyings change. Unmapped DRs still analyse
+# (technical-only, hard-gate skipped) rather than false-REJECT.
+
+NDX01.BK:   { underlying: "QQQ",  underlying_currency: "USD" }   # Invesco QQQ (Nasdaq-100)
+SPX01.BK:   { underlying: "SPY",  underlying_currency: "USD" }   # S&P 500
+AAPL80.BK:  { underlying: "AAPL", underlying_currency: "USD" }
+TSLA80.BK:  { underlying: "TSLA", underlying_currency: "USD" }
+NVDA80.BK:  { underlying: "NVDA", underlying_currency: "USD" }
+MSFT80.BK:  { underlying: "MSFT", underlying_currency: "USD" }
+GOOG80.BK:  { underlying: "GOOGL", underlying_currency: "USD" }
+AMZN80.BK:  { underlying: "AMZN", underlying_currency: "USD" }
+META80.BK:  { underlying: "META", underlying_currency: "USD" }
+BABA80.BK:  { underlying: "9988.HK", underlying_currency: "HKD" }  # Alibaba HK
+BYD80.BK:   { underlying: "1211.HK", underlying_currency: "HKD" }  # BYD HK
+STAR5001.BK: { underlying: "3690.HK", underlying_currency: "HKD" } # Meituan (verify)
+E1VFVN3001.BK: { underlying: "VNM", underlying_currency: "USD" }   # Vietnam ETF proxy (verify)
