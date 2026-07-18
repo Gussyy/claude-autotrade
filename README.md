@@ -11,7 +11,7 @@ A **Claude Code plugin** for multi-agent equity analysis across **Thai SET (incl
 Prerequisites: [`uv`](https://docs.astral.sh/uv/) and Python 3.12 (the MCP server auto-creates its venv on first launch).
 
 ```
-/plugin marketplace add pratheepg49/autotrade
+/plugin marketplace add Gussyy/claude-autotrade
 /plugin install autotrade@autotrade-marketplace
 ```
 
