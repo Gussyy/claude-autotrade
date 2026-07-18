@@ -1,0 +1,49 @@
+[project]
+name = "autotrade"
+version = "0.1.0"
+description = "AI trading agent (MCP) for Thai/US/Chinese equity portfolios"
+requires-python = ">=3.12"
+authors = [{ name = "AutoTrade" }]
+dependencies = [
+    "mcp[cli]>=1.2.0",
+    "fastmcp>=2.0.0",
+    "openai>=1.50.0",
+    "pandas>=2.2.0",
+    "numpy>=1.26.0",
+    "pandas-ta>=0.3.14b0",
+    "yfinance>=0.2.40",
+    "akshare>=1.15.0",
+    "finnhub-python>=2.4.20",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "apscheduler>=3.10.0",
+    "windows-toasts>=1.1.0; sys_platform == 'win32'",
+    "jinja2>=3.1.0",
+    "sqlalchemy>=2.0.0",
+    "python-dotenv>=1.0.0",
+    "httpx>=0.27.0",
+    "pyyaml>=6.0.0",
+    "rich>=13.7.0",
+    "tabulate>=0.9.0",
+    "pyarrow>=15.0.0",
+    "tradingview-ta>=3.3.0",
+    "matplotlib>=3.8.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["autotrade"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra -q"

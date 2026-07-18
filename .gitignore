@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.env.*
+data/
+!data/.gitkeep
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.db
+*.db-journal
+*.parquet
+dist/
+build/
+.claude/
+# personally tuned weights — code falls back to _DEFAULT_WEIGHTS without it
+config/specialist_weights.yaml
+# local dev MCP registration (absolute path); plugin users get mcpServers from plugin.json
+.mcp.json

@@ -1,0 +1,11 @@
+# Per-persona model routing, committed from A/B comparison 2026-04-20.
+# DeepSeek excels at fundamental + risk management reasoning.
+# GPT-5.4-mini excels at sentiment reading (committed instead of abstaining) and
+# is marginally better on technical, plus 4.5x faster and 44% cheaper.
+# PortfolioManager kept on DeepSeek because its inputs are DeepSeek-dominant.
+
+Fundamental: deepseek-chat
+Technical: gpt-5.4-mini
+Sentiment: gpt-5.4-mini
+RiskManager: deepseek-chat
+PortfolioManager: deepseek-chat

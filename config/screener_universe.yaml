@@ -1,0 +1,57 @@
+# Universe of candidate tickers the hidden-gem screener scans.
+# Keep lists tight — each ticker = 1-2 seconds of data fetch + forensic scoring.
+# Expand over time as you find names worth watching.
+
+US:
+  # US mid-caps with decent quality signal
+  - MED        # Medifast
+  - CROX       # Crocs
+  - BLD        # TopBuild
+  - MLI        # Mueller Industries
+  - UFPI       # UFP Industries
+  - ATKR       # Atkore
+  - TEX        # Terex
+  - TPH        # Tri Pointe Homes
+  - WGO        # Winnebago
+  - CVCO       # Cavco Industries
+  - GPI        # Group 1 Automotive
+  - AGCO       # AGCO Corp
+  - LII        # Lennox International
+  - SPB        # Spectrum Brands
+
+TH:
+  - PTT.BK
+  - SCC.BK     # Siam Cement
+  - CPALL.BK
+  - AOT.BK
+  - BDMS.BK
+  - ADVANC.BK
+  - INTUCH.BK
+  - TOP.BK
+  - TU.BK      # Thai Union
+  - MINT.BK    # Minor International
+  - KBANK.BK
+  - SCB.BK
+
+HK:
+  - 0700.HK    # Tencent
+  - 9988.HK    # Alibaba HK
+  - 0939.HK    # China Construction Bank
+  - 3690.HK    # Meituan
+  - 1024.HK    # Kuaishou
+  - 2318.HK    # Ping An
+  - 0388.HK    # HKEX
+  - 0005.HK    # HSBC
+
+CN:
+  - 600519.SS  # Moutai
+  - 000858.SZ  # Wuliangye
+  - 601318.SS  # Ping An
+  - 600036.SS  # China Merchants Bank
+  - 601888.SS  # China Tourism Group Duty Free
+  - 000001.SZ  # Ping An Bank
+  - 600276.SS  # Hengrui Medicine
+  - 002594.SZ  # BYD
+
+# Expanded CN universe to test fix
+# (these are in addition to the already-listed 8)
