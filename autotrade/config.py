@@ -9,7 +9,10 @@ from dotenv import load_dotenv
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(PROJECT_ROOT / ".env")
 
-DATA_DIR = PROJECT_ROOT / "data"
+# AUTOTRADE_DATA_DIR lets the portfolio DB / cache live OUTSIDE the plugin
+# install dir. Plugins are copied to a cache that is wiped on update, so the
+# plugin.json points this at ${CLAUDE_PLUGIN_DATA}; dev falls back to ./data.
+DATA_DIR = Path(os.getenv("AUTOTRADE_DATA_DIR") or (PROJECT_ROOT / "data"))
 CACHE_DIR = DATA_DIR / "cache"
 REPLAY_DIR = DATA_DIR / "replays"
 DIGEST_DIR = DATA_DIR / "digests"

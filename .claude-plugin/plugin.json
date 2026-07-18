@@ -1,0 +1,22 @@
+{
+  "name": "autotrade",
+  "displayName": "AutoTrade",
+  "version": "0.2.0",
+  "description": "LLM-free multi-agent equity analysis plugin for Thai (SET + DR), US, Japan, Hong Kong and China A-shares. Claude runs a 4-specialist debate via subagents over deterministic data/forensic tools; monitor + recommend only, never places orders. Own-analysis guarantee: recommendations are derived from raw data, never copied from broker/analyst ratings.",
+  "author": {
+    "name": "pratheepg49",
+    "email": "pratheepg49@gmail.com"
+  },
+  "repository": "https://github.com/pratheepg49/autotrade",
+  "license": "MIT",
+  "keywords": ["trading", "stocks", "equity-research", "thai-stocks", "SET", "technical-analysis", "fundamental-analysis", "mcp"],
+  "mcpServers": {
+    "autotrade": {
+      "command": "uv",
+      "args": ["run", "--project", "${CLAUDE_PLUGIN_ROOT}", "python", "-m", "autotrade.server"],
+      "env": {
+        "AUTOTRADE_DATA_DIR": "${CLAUDE_PLUGIN_DATA}/data"
+      }
+    }
+  }
+}

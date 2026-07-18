@@ -38,20 +38,24 @@ def _fail(msg): print(f"{RED}[FAIL]{RESET} {msg}")
 
 
 def check_env() -> bool:
-    all_ok = True
+    # The plugin path is LLM-free; a model key is only for the OPTIONAL
+    # server-side debate engine + replay. Missing key -> WARN, never FAIL.
     if not DEEPSEEK_API_KEY:
-        _fail("DEEPSEEK_KEY missing from .env")
-        all_ok = False
+        _warn("DEEPSEEK_KEY not set — plugin is LLM-free; only the optional "
+              "analyse_ticker engine + replay need it")
     else:
         _ok(f"DEEPSEEK_KEY present (length {len(DEEPSEEK_API_KEY)})")
     if not OPENAI_API_KEY:
         _warn("OPENAI_API_KEY not set — GPT-5.4-mini unavailable (optional)")
     else:
         _ok(f"OPENAI_API_KEY present (length {len(OPENAI_API_KEY)})")
-    return all_ok
+    return True
 
 
 def check_llm_providers() -> bool:
+    if not (DEEPSEEK_API_KEY or OPENAI_API_KEY):
+        _warn("LLM providers skipped — no key set (plugin runs LLM-free)")
+        return True
     from autotrade.llm.client import chat
     all_ok = True
     for model in ["deepseek-chat", "gpt-5.4-mini"]:

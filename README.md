@@ -1,48 +1,50 @@
 # AutoTrade
 
-AI trading agent (Model Context Protocol server) for a multi-market equity portfolio — Thai SET / US / Chinese A-shares + HK + ADRs.
+A **Claude Code plugin** for multi-agent equity analysis across **Thai SET (incl. depositary receipts), US, Japan, Hong Kong, and China A-shares**. Monitor + recommend only — it never places orders.
 
-**Multi-model hybrid brain** — 4 specialist personas debating each decision, each routed to the best-performing provider per A/B testing:
-- **Fundamental + RiskManager + PortfolioManager → DeepSeek** (60–68% directional accuracy, tight payoff ratio 2.17×)
-- **Technical + Sentiment → GPT-5.4-mini** (62% Sentiment accuracy — DeepSeek abstained here; 4.5× faster and 44% cheaper for these roles)
+**LLM-free by design.** The MCP server ships only deterministic tools (prices, forensic scores, regime, TradingView, portfolio math). **Claude Code is the brain**: it runs the 4-specialist debate itself by spawning subagents, following the bundled `autotrade`, `fundamental-analysis`, and `technical-analysis` skills. No DeepSeek/OpenAI key is needed.
 
-**Key features:** evidence-gated reasoning, forensic hard-gates (Piotroski / Beneish / Altman), Point-in-Time historical fundamentals via **SEC EDGAR** (fixes the yfinance historical gap), DeepSeek-powered **per-article sentiment pre-scoring**, push-first alerts via Windows toasts + daily HTML digest, and a **historical replay + tuning engine** that uses real past outcomes to calibrate specialist voting weights before going live.
+**Differentiators:** forensic hard-gates that can veto the LLM (Piotroski / Beneish / Altman), Point-in-Time data with a leakage probe, selectable **short / medium / long** horizons tied to measured edge, first-class **Thai SET + DR** and **Japan** coverage, and an **own-analysis guarantee** — recommendations are derived from raw data, never copied from broker/analyst ratings.
 
-Full design rationale is in the approved plan file at `C:\Users\Admin\.claude\plans\i-want-you-to-delegated-swing.md`. Experiment log and metrics at `data/reports/SUMMARY.md`.
+## Install as a Claude Code plugin
 
-## Quick start
+Prerequisites: [`uv`](https://docs.astral.sh/uv/) and Python 3.12 (the MCP server auto-creates its venv on first launch).
+
+```
+/plugin marketplace add pratheepg49/autotrade
+/plugin install autotrade@autotrade-marketplace
+```
+
+Then restart Claude Code. Commands appear as `/autotrade:analyse`, `/autotrade:portfolio`, `/autotrade:gems`, `/autotrade:world`, `/autotrade:record`.
+
+**Environment variables** (optional — set as user env vars, not in the plugin):
+
+| Var | Purpose | Without it |
+|---|---|---|
+| `AUTOTRADE_DATA_DIR` | where the portfolio DB + cache live | plugin uses `${CLAUDE_PLUGIN_DATA}/data` (set automatically) |
+| `FINNHUB_API_KEY` | richer US news + insider | falls back to yfinance news |
+| `DEEPSEEK_KEY` / `OPENAI_API_KEY` | **only** for the optional automated `analyse_ticker` engine + replay | not used by the plugin's Claude-native path |
+
+The plugin makes **zero external model calls**. The `DEEPSEEK_KEY`/`OPENAI_API_KEY` path exists solely for the opt-in server-side debate engine and the historical replay/tuning tools.
+
+### Commands
+
+- `/autotrade:analyse TICKER [short|medium|long]` — full one-shot analysis (macro → evidence → subagent debate → verdict).
+- `/autotrade:portfolio [horizon]` — SELL-first prioritized action plan across holdings.
+- `/autotrade:gems [markets]` — hidden-gem screen (forensic + Magic Formula).
+- `/autotrade:world` — macro/regime brief.
+- `/autotrade:record TICKER SIDE QTY PRICE CCY [date]` — log an executed trade.
+
+## Local development
 
 ```bash
-# From the project root
 uv sync                                  # install deps
-uv run pytest -q                         # 27 unit + adversarial tests
-uv run python -m autotrade.doctor        # end-to-end pre-flight (env, LLM, data, DB, configs)
+uv run pytest -q                         # unit + adversarial tests
+uv run python -m autotrade.doctor        # pre-flight (env, data, DB, configs)
+uv run python -m autotrade.server        # run the MCP server directly
 ```
 
-Required in `.env`:
-- `DEEPSEEK_KEY` — the primary brain.
-- `OPENAI_API_KEY` — for GPT-5.4-mini (Technical + Sentiment + article scoring).
-- Optional: `FINNHUB_API_KEY` — richer US news and insider (falls back to yfinance news if absent).
-
-## Running the MCP server (on-demand tools + prompts)
-
-```bash
-uv run python -m autotrade.server
-```
-
-Register in Claude Desktop at `%APPDATA%\Claude\claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "autotrade": {
-      "command": "C:\\Users\\Admin\\.local\\bin\\uv.exe",
-      "args": ["run", "--project", "E:\\AgentCompany\\Projects\\AutoTrade",
-               "python", "-m", "autotrade.server"]
-    }
-  }
-}
-```
+For in-repo dev, register the server with an absolute path in `.mcp.json` (gitignored) or your Claude Desktop config; the plugin install uses `${CLAUDE_PLUGIN_ROOT}` instead.
 
 ## Running the alert daemon (push-first)
 
@@ -62,12 +64,13 @@ To survive reboots, register as a Windows Task Scheduler "on startup" task.
 
 ## MCP tools exposed
 
-Data: `price_query`, `fundamental_query`, `technical_indicators`, `news_search`, `insider_filings`
+Evidence (Claude-native path): `gather_evidence` (one-call deterministic bundle + regime + forensic gate)
+Data: `price_query`, `fundamental_query`, `technical_indicators`, `news_search`, `insider_filings`, `tradingview_summary`, `tradingview_multi`, `world_brief`
 Analysis: `piotroski_f`, `beneish_m`, `altman_z`, `forensic_gate`, `regime_detect`
-Portfolio: `record_trade`, `portfolio_snapshot`, `portfolio_heat`, `position_size`
-Strategy: `analyse_ticker` (full multi-agent debate), `hidden_gems_screener`
+Portfolio: `record_trade`, `portfolio_snapshot`, `portfolio_heat`, `position_size`, `portfolio_review`
+Strategy: `hidden_gems_screener`, `analyse_ticker` (optional server-side engine — needs a model key)
 Alerts: `whats_new`, `render_digest`, `alert_executed`, `alert_snoozed`, `alert_rejected`, `sweep_watchers`
-Replay / tuning: `replay_run`, `replay_leakage_probe`, `tune_weights`, `commit_weights`
+Replay / tuning (optional, needs a model key): `replay_run`, `replay_leakage_probe`, `tune_weights`, `commit_weights`
 
 ## Running a historical replay
 
@@ -102,10 +105,14 @@ Production weights live in `config/specialist_weights.yaml` and each commit is v
 - **Portfolio** (`autotrade/portfolio/`) — SQLite store, FIFO lots, multi-currency P&L, heat, Kelly sizing.
 - **Scheduler** (`autotrade/scheduler/`) — APScheduler daemon hosting all watchers + digest jobs.
 
-## Known limitations (see plan ยง v2 wishlist)
+## Bundled skills
+
+This plugin bundles Anthropic's published `fundamental-analysis` and `technical-analysis` skills (under `skills/`) so the methodology travels with the install. The `autotrade` skill drives Claude to apply them per horizon.
+
+## Known limitations
 
 - No order execution — monitor + recommend only (by design).
-- No pre-indexed RAG over filings — filings fetched on-demand.
-- No Telegram channel (deferred); alerts via Windows desktop toast + daily HTML only.
-- AkShare can intermittently drop connections; yfinance primary path covers .SS/.SZ/.HK/.BK reliably.
-- Light CPCV (3-group) instead of full Lopez-de-Prado; good enough for v1 DSR gating.
+- Thai insider (Form 59) + SET company news are **not** scraped by the server (no clean free API; the site is bot-protected). The `autotrade` skill instead has Claude browse `market.sec.or.th/r59` and SET news directly when analysing a `.BK` name.
+- Thai/HK/JP fundamentals come from yfinance on the LLM-free path (US uses SEC EDGAR, PiT). Deeper TH/HK history via stockanalysis.com needs the optional model key.
+- The historical replay/tuning engine drives the debate through an external model, so those tools need `DEEPSEEK_KEY`/`OPENAI_API_KEY`.
+- No order execution, no Telegram channel; desktop toast + HTML digest only.
